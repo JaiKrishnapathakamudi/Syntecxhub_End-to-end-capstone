@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Retail Sales Command Deck — Advanced Interactive Dashboard</title>
+<style>
+/*__INLINE_STYLES__*/
+</style>
+</head>
+<body>
+
+<header class="deck-header">
+  <p class="deck-eyebrow">Retail Analytics · 2022–2024</p>
+  <h1 class="deck-title">Sales Command Deck</h1>
+  <p class="deck-sub">Interactive view of the cleaned retail transactions dataset from the capstone
+    notebook — filter, compare periods, click any chart to drill in, and every KPI, chart, and
+    table recalculates live from the underlying order-level data.</p>
+  <div class="deck-meta">
+    <div>WINDOW: <strong id="data-window">—</strong></div>
+    <div>ROWS: <strong id="row-count">—</strong></div>
+    <button class="theme-toggle-btn" id="theme-toggle">🌙 Dark</button>
+  </div>
+</header>
+
+<div class="deck-body">
+
+  <aside class="filter-rail">
+    <h3>Filters <span class="filter-count" id="filter-count">—</span></h3>
+
+    <div class="filter-group">
+      <span class="filter-group-label">Category</span>
+      <div class="chip-row" id="chip-categories"></div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-group-label">Region</span>
+      <div class="chip-row" id="chip-regions"></div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-group-label">Segment</span>
+      <div class="chip-row" id="chip-segments"></div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-group-label">Order Date Range</span>
+      <div class="date-row">
+        <input type="date" id="date-from">
+        <input type="date" id="date-to">
+      </div>
+    </div>
+
+    <button class="reset-btn" id="reset-filters">Reset all filters</button>
+
+    <div class="filter-group" style="margin-top:16px;">
+      <span class="filter-group-label">Export</span>
+      <button class="export-btn" id="export-btn" style="width:100%;">
+        Download filtered CSV (<span id="export-count">—</span> rows)
+      </button>
+    </div>
+  </aside>
+
+  <main class="deck-main">
+
+    <!-- Compare toggle -->
+    <div class="compare-row">
+      <label class="compare-toggle-label">
+        <input type="checkbox" id="compare-toggle">
+        Compare to previous period
+      </label>
+      <span class="compare-caption" id="compare-caption"></span>
+    </div>
+
+    <!-- KPI strip -->
+    <section class="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Sales</div>
+        <div class="kpi-value mono" id="kpi-sales" data-raw="0">$0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Profit</div>
+        <div class="kpi-value mono" id="kpi-profit" data-raw="0">$0</div>
+      </div>
+      <div class="kpi-card margin">
+        <div class="kpi-label">Profit Margin</div>
+        <div class="kpi-value mono" id="kpi-margin" data-raw="0">0%</div>
+        <div class="gauge-wrap">
+          <div class="gauge-track">
+            <div class="gauge-fill" id="gauge-fill" style="width:0%"></div>
+            <div class="gauge-target" id="gauge-target" style="left:0%"></div>
+          </div>
+          <div class="gauge-caption">Scaled to 30% · marker = full-dataset average</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Orders</div>
+        <div class="kpi-value mono" id="kpi-orders" data-raw="0">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg. Discount</div>
+        <div class="kpi-value mono" id="kpi-discount" data-raw="0">0%</div>
+      </div>
+    </section>
+
+    <!-- KPI deltas (shown when compare is on) -->
+    <section class="kpi-deltas" id="kpi-deltas">
+      <div class="kpi-delta neutral" id="delta-sales">—</div>
+      <div class="kpi-delta neutral" id="delta-profit">—</div>
+      <div class="kpi-delta neutral" id="delta-margin">—</div>
+      <div class="kpi-delta neutral" id="delta-orders">—</div>
+      <div class="kpi-delta neutral" id="delta-discount">—</div>
+    </section>
+
+    <!-- Insight callouts (metrics recalculate live for the current filter) -->
+    <section class="insight-grid">
+      <div class="insight-card">
+        <div class="num">INSIGHT 01</div>
+        <h4>Discounts above ~30% turn orders into losses</h4>
+        <p>Margin holds near 20% up to a 30% discount, then collapses to 3–4% beyond it.
+          Cap standard discounting at 30% and require approval above that.</p>
+        <div class="insight-metric" id="insight-1-metric">Loading…</div>
+      </div>
+      <div class="insight-card">
+        <div class="num">INSIGHT 02</div>
+        <h4>Revenue is concentrated in top sub-categories</h4>
+        <p>Copiers, Machines, and Phones drive the majority of full-dataset revenue —
+          the Office Supplies long tail contributes very little by comparison.</p>
+        <div class="insight-metric" id="insight-2-metric">Loading…</div>
+      </div>
+      <div class="insight-card">
+        <div class="num">INSIGHT 03</div>
+        <h4>Technology is the most profitable category</h4>
+        <p>Technology leads on margin — shift promotional budget toward its
+          top sub-categories for the best return per dollar spent.</p>
+        <div class="insight-metric" id="insight-3-metric">Loading…</div>
+      </div>
+    </section>
+
+    <!-- Chart grid -->
+    <section class="panel-grid">
+      <div class="panel full">
+        <div class="panel-head">
+          <span class="panel-title">Monthly Sales &amp; Profit Trend</span>
+          <span class="panel-note">Sum by order month</span>
+        </div>
+        <div class="chart-box tall"><canvas id="chart-trend"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Sales &amp; Margin by Category</span>
+          <span class="panel-note">Click a bar to filter</span>
+        </div>
+        <div class="chart-box"><canvas id="chart-category"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Sales by Region &amp; Segment</span>
+          <span class="panel-note">Click a bar to filter</span>
+        </div>
+        <div class="chart-box"><canvas id="chart-region"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Sub-Category Pareto</span>
+          <span class="panel-note">Bars = sales, line = cumulative %</span>
+        </div>
+        <div class="chart-box"><canvas id="chart-pareto"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Discount vs. Profit Margin</span>
+          <span class="panel-note">Sampled up to 1,200 · <span class="stat-badge" id="scatter-r">r = —</span></span>
+        </div>
+        <div class="chart-box"><canvas id="chart-scatter"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Top movers -->
+    <section class="panel full" style="margin-bottom:16px;">
+      <div class="panel-head">
+        <span class="panel-title">Top Movers by Profit Margin</span>
+        <span class="panel-note">Recalculated for the current filter</span>
+      </div>
+      <div class="movers-grid">
+        <div>
+          <div class="mover-col-title pos">Highest margin</div>
+          <div id="top-movers-up"></div>
+        </div>
+        <div>
+          <div class="mover-col-title neg">Lowest margin</div>
+          <div id="top-movers-down"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Data quality panel -->
+    <section class="panel full" style="margin-bottom:16px;">
+      <div class="panel-head">
+        <span class="panel-title">Data Quality — Cleaning Summary</span>
+        <span class="panel-note">Computed from raw vs. cleaned dataset (whole dataset, not filtered)</span>
+      </div>
+      <div class="dq-grid">
+        <div class="dq-stat"><div class="dq-val" id="dq-raw-rows">—</div><div class="dq-label">Raw Rows</div></div>
+        <div class="dq-stat"><div class="dq-val" id="dq-clean-rows">—</div><div class="dq-label">Cleaned Rows</div></div>
+        <div class="dq-stat"><div class="dq-val" id="dq-dupes">—</div><div class="dq-label">Duplicates Removed</div></div>
+        <div class="dq-stat"><div class="dq-val" id="dq-dropped">—</div><div class="dq-label">Dropped (Missing Sales/Profit)</div></div>
+        <div class="dq-stat"><div class="dq-val" id="dq-negfix">—</div><div class="dq-label">Negative Sales Fixed</div></div>
+        <div class="dq-stat"><div class="dq-val" id="dq-outliers">—</div><div class="dq-label">Outliers Capped</div></div>
+      </div>
+      <div class="dq-missing-title">Missing values imputed/dropped by column (raw dataset)</div>
+      <div id="dq-missing-list"></div>
+    </section>
+
+    <!-- Table with tabs: aggregated summary vs. order-level detail -->
+    <section class="panel full" style="margin-bottom:16px;">
+      <div class="panel-head">
+        <span class="panel-title">Order Data</span>
+        <span class="panel-note">Two views into the same filtered rows</span>
+      </div>
+
+      <div class="table-tabs">
+        <button class="table-tab-btn active" id="tab-summary">By Category</button>
+        <button class="table-tab-btn" id="tab-detail">Order Detail</button>
+      </div>
+
+      <div id="panel-summary-table">
+        <div style="overflow-x:auto;">
+          <table class="data-table" id="summary-table">
+            <thead>
+              <tr>
+                <th data-key="category">Category <span class="arrow"></span></th>
+                <th data-key="subcategory">Sub-Category <span class="arrow"></span></th>
+                <th data-key="sales" class="num">Sales <span class="arrow"></span></th>
+                <th data-key="profit" class="num">Profit <span class="arrow"></span></th>
+                <th data-key="margin" class="num">Margin <span class="arrow"></span></th>
+                <th data-key="orders" class="num">Orders <span class="arrow"></span></th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="panel-detail-table" style="display:none;">
+        <div class="detail-controls">
+          <input type="text" class="detail-search" id="detail-search" placeholder="Search order ID, customer, product, region…">
+          <div class="detail-pager">
+            <button class="pager-btn" id="detail-prev">‹ Prev</button>
+            <span id="detail-page-info">—</span>
+            <button class="pager-btn" id="detail-next">Next ›</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table" id="detail-table">
+            <thead>
+              <tr>
+                <th data-dkey="id">Order ID <span class="arrow"></span></th>
+                <th data-dkey="d">Date <span class="arrow"></span></th>
+                <th data-dkey="cn">Customer <span class="arrow"></span></th>
+                <th data-dkey="c">Category <span class="arrow"></span></th>
+                <th data-dkey="r">Region <span class="arrow"></span></th>
+                <th data-dkey="sg">Segment <span class="arrow"></span></th>
+                <th data-dkey="s" class="num">Sales <span class="arrow"></span></th>
+                <th data-dkey="p" class="num">Profit <span class="arrow"></span></th>
+                <th data-dkey="disc" class="num">Discount <span class="arrow"></span></th>
+              </tr>
+            </thead>
+            <tbody id="detail-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer class="deck-footer">
+  <span>Source: <code>data/cleaned/retail_sales_cleaned.csv</code>, produced by
+    <code>notebooks/capstone_analysis.ipynb</code>. Cleaning stats regenerated via
+    <code>src/export_dashboard_data.py</code>.</span>
+  <span>Retail Sales Capstone Project · Built with Chart.js</span>
+</footer>
+
+<script>
+/*__INLINE_CHARTJS__*/
+</script>
+<script>
+/*__INLINE_DATA__*/
+</script>
+<script>
+/*__INLINE_APP__*/
+</script>
+</body>
+</html>
